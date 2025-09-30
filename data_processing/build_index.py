@@ -1,3 +1,5 @@
+# build_index.py
+
 """
 build_index.py
 
@@ -20,7 +22,7 @@ from langchain.schema import Document
 from langchain.text_splitter import RecursiveCharacterTextSplitter
 
 class IndexBuilder:
-    def __init__(self, input_path: str, output_dir: str = "faiss_index", chunk_size: int = 1000, chunk_overlap: int = 200):
+    def __init__(self, input_path: str, output_dir: str, chunk_size: int = 1000, chunk_overlap: int = 200):
         self.input_path = input_path
         self.output_dir = output_dir
         self.chunk_size = chunk_size
@@ -44,7 +46,7 @@ class IndexBuilder:
                     'seller': item.get('seller', ''),
                     'user_query': item.get('user_query', ''),
                     'source': item.get('source', ''),
-                    'doc_id': item.get('ad_id', '')
+                    'ad_id': item.get('ad_id', '') # Changed 'doc_id' to 'ad_id' for consistency with retriever.py
                 }
             )
             documents.append(doc)
@@ -60,10 +62,9 @@ class IndexBuilder:
         )
 
         chunked_docs = []
-
         for doc in documents:
             parent_metadata = doc.metadata.copy()
-            doc_id = parent_metadata['doc_id']
+            doc_id = parent_metadata.get('ad_id')
             chunks = text_splitter.split_text(doc.page_content)
 
             for i, chunk_text in enumerate(chunks):
@@ -90,58 +91,12 @@ class IndexBuilder:
         print(f"Building FAISS index from {len(chunked_docs)} document chunks...")
         db = FAISS.from_documents(chunked_docs, embeddings)
 
-        full_output_dir = os.path.join(os.path.dirname(self.input_path), self.output_dir)
-        os.makedirs(full_output_dir, exist_ok=True)
-        db.save_local(full_output_dir)
+        # FIX: Use the full path provided by MetricEvaluator directly.
+        # This prevents the nested directory issue.
+        os.makedirs(self.output_dir, exist_ok=True)
+        db.save_local(self.output_dir)
 
-        print(f"Index successfully built and saved to {full_output_dir}")
-        return db
-
-    def run(self):
-        """Main method to run the indexing pipeline."""
-        if not os.path.exists(self.input_path):
-            raise FileNotFoundError(f"Input file not found: {self.input_path}")
-
-        print(f"Loading documents from {self.input_path}")
-        documents = self.load_documents()
-        print(f"Loaded {len(documents)} documents")
-        self.build_index(documents)
-
-
-        for doc in documents:
-            parent_metadata = doc.metadata.copy()
-            doc_id = parent_metadata['doc_id']
-            chunks = text_splitter.split_text(doc.page_content)
-
-            for i, chunk_text in enumerate(chunks):
-                chunk_doc = Document(
-                    page_content=chunk_text,
-                    metadata={
-                        **parent_metadata,
-                        'chunk_id': i,
-                        'chunk_count': len(chunks),
-                        'is_chunk': True,
-                        'parent_doc_id': doc_id
-                    }
-                )
-                chunked_docs.append(chunk_doc)
-
-        print(f"Split {len(documents)} documents into {len(chunked_docs)} chunks")
-        return chunked_docs
-
-    def build_index(self, documents: List[Document]):
-        """Build and save FAISS index from documents."""
-        chunked_docs = self.chunk_documents(documents)
-        embeddings = HuggingFaceEmbeddings(model_name="sentence-transformers/all-MiniLM-L6-v2")
-
-        print(f"Building FAISS index from {len(chunked_docs)} document chunks...")
-        db = FAISS.from_documents(chunked_docs, embeddings)
-
-        full_output_dir = os.path.join(os.path.dirname(self.input_path), self.output_dir)
-        os.makedirs(full_output_dir, exist_ok=True)
-        db.save_local(full_output_dir)
-
-        print(f"Index successfully built and saved to {full_output_dir}")
+        print(f"Index successfully built and saved to {self.output_dir}")
         return db
 
     def run(self):
@@ -155,11 +110,13 @@ class IndexBuilder:
         self.build_index(documents)
 
 if __name__ == "__main__":
-    # indexer = IndexBuilder(input_path="ds/10_sampled_ads.json", output_dir="10_faiss_index")
-    # indexer.run()
-    
-    indexer = IndexBuilder(input_path="ds/test_data.json", output_dir="faiss_index_test")
+    # Example usage:
+    # Use the full path for the output directory
+    indexer = IndexBuilder(input_path="ds/test_data.json", output_dir="ds/faiss_index_test")
     indexer.run()
 
-    indexer = IndexBuilder(input_path="ds/train_data.json", output_dir="faiss_index_train")
-    indexer.run()
+    # indexer = IndexBuilder(input_path="ds/test_data.json", output_dir="ds/faiss_index_test")
+    # indexer.run()
+
+    # indexer = IndexBuilder(input_path="ds/train_data.json", output_dir="ds/faiss_index_train")
+    # indexer.run()

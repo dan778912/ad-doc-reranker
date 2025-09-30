@@ -163,9 +163,9 @@ def main(ads_file: str, output_file: str):
     with open(ads_file, 'r', encoding='utf-8') as f:
         ads = json.load(f)
 
-    model_dir = "sft_output" 
+    model_dir = "/media/volume/Replication/adppolora/saves/llama3-8b/lora/ppo" 
     base = AutoModelForCausalLM.from_pretrained(
-        "meta-llama/Llama-3.1-8B-Instruct",
+        "meta-llama/Meta-Llama-3-8B-Instruct",
         device_map="auto",
         torch_dtype=torch.bfloat16
     )

@@ -35,11 +35,11 @@ class DocumentRanker:
 
 if __name__ == "__main__":
     # Load your queries
-    with open("test_queries.json", "r", encoding="utf-8") as f:
+    with open("ds/queries.json", "r", encoding="utf-8") as f:
         queries = json.load(f)
 
     # Create a ranker
-    ranker = DocumentRanker(index_dir="ds/faiss_index_test", top_k=10, original_file="ds/test_data.json")
+    ranker = DocumentRanker(index_dir="ds/faiss_index_test", top_k=5, original_file="ds/test_data.json")
 
     # Rank and save in one call
-    ranker.rank_and_save(queries, "p10_rankings_original.json")
+    ranker.rank_and_save(queries, "ds/rankings.json")

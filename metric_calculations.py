@@ -49,11 +49,13 @@ class MetricEvaluator:
         return {entry["query"]["query"]: entry["ranked_ad_ids"] for entry in raw_data}
 
     def build_index(self):
+        # Pass the directory name only, assuming the IndexBuilder handles the path
         indexer = IndexBuilder(input_path=self.index_input_path, output_dir=self.index_output_dir)
         indexer.run()
 
     def rank_documents(self, output_file: str):
         queries = self.load_json(self.queries_path)
+        # Pass the directory name only
         ranker = DocumentRanker(index_dir=self.index_output_dir, top_k=self.k, original_file=self.index_input_path)
         ranker.rank_and_save(queries, output_file)
 
@@ -61,6 +63,7 @@ class MetricEvaluator:
         generator = RAGGenerator()
         generator.batch_generate(
             query_file=self.queries_path,
+            # Pass the directory name only
             index_dir=self.index_output_dir,
             output_file=self.rewritten_responses_path,
             top_k=self.k,
@@ -104,15 +107,15 @@ class MetricEvaluator:
             scores.append(score)
 
         avg = sum(scores) / len(scores)
-        print(f"ΔMRR@K: {avg:.4f}")
+        print(f"?MRR@K: {avg:.4f}")
         return avg
 
     def run(self):
         print(f"Loading data for {self.index_input_path} {self.original_rankings_path}...")
         ads = self.load_json(self.original_ads_path)
         queries = self.load_json(self.queries_path)
-
-        # print("Building index...")
+        
+        print("Building index...")
         self.build_index()
 
         print("Ranking documents...")
@@ -130,84 +133,47 @@ class MetricEvaluator:
 
 # Example usage:
 if __name__ == "__main__":
-    # index_input_path is rewritten ads
+    # The index_input_path is the rewritten ads file
+    # The index_output_dir is where the index will be saved
 
-
     # evaluator = MetricEvaluator(
     #     original_ads_path="ds/test_data.json",
-    #     queries_path="test_queries.json",
-    #     index_input_path= "ppo452035_rewritten_ads_few.json",
-    #     index_output_dir="ds/faiss_index_rewritten",
-    #     original_rankings_path="prompt1_rankings_original.json",
-    #     rewritten_rankings_path="rankings_rewritten.json",
-    #     original_responses_path="test1_query_responses_original.json",
-    #     rewritten_responses_path="query_responses_rewritten1.json",
-    #     classified_ads_path="test_classified_ads.json",
-    #     k=1
-    # )
-    # evaluator.run()
-    # evaluator = MetricEvaluator(
-    #     original_ads_path="ds/test_data.json",
-    #     queries_path="test_queries.json",
-    #     index_input_path= "ppo452035_rewritten_ads_few.json",
-    #     index_output_dir="ds/faiss_index_rewritten",
-    #     original_rankings_path="prompt3_rankings_original.json",
-    #     rewritten_rankings_path="rankings_rewritten.json",
-    #     original_responses_path="test3_query_responses_original.json",
-    #     rewritten_responses_path="query_responses_rewritten3.json",
-    #     classified_ads_path="test_classified_ads.json",
-    #     k=3
-    # )
-    # evaluator.run()
-    # evaluator = MetricEvaluator(
-    #     original_ads_path="ds/test_data.json",
-    #     queries_path="test_queries.json",
-    #     index_input_path= "ppo452035_rewritten_ads_few.json",
-    #     index_output_dir="ds/faiss_index_rewritten",
-    #     original_rankings_path="prompt5_rankings_original.json",
-    #     rewritten_rankings_path="rankings_rewritten.json",
-    #     original_responses_path="test5_query_responses_original.json",
-    #     rewritten_responses_path="query_responses_rewritten5.json",
-    #     classified_ads_path="test_classified_ads.json",
-    #     k=5
-    # )
-    # evaluator.run()
-    # evaluator = MetricEvaluator(
-    #     original_ads_path="ds/test_data.json",
-    #     queries_path="test_queries.json",
-    #     index_input_path= "ppo452035_rewritten_ads_few.json",
-    #     index_output_dir="ds/faiss_index_rewritten",
-    #     original_rankings_path="prompt10_rankings_original.json",
-    #     rewritten_rankings_path="rankings_rewritten.json",
-    #     original_responses_path="test10_query_responses_original.json",
-    #     rewritten_responses_path="query_responses_rewritten10.json",
-    #     classified_ads_path="test_classified_ads.json",
+    #     queries_path="ds/queries.json",
+    #     index_input_path= "ds/prompt_rewritten_ads.json",
+    #     index_output_dir="ds/faiss_index_prompt",
+    #     original_rankings_path="ds/rankings.json",
+    #     rewritten_rankings_path="ds/rankings_prompt.json",
+    #     original_responses_path="ds/query_responses.json",
+    #     rewritten_responses_path="ds/query_responses_prompt.json",
+    #     classified_ads_path="ds/classified_ads.json",
     #     k=10
     # )
     # evaluator.run()
+
     evaluator = MetricEvaluator(
         original_ads_path="ds/test_data.json",
-        queries_path="test_queries.json",
-        index_input_path= "ppo452035_rewritten_ads_few.json",
-        index_output_dir="ds/faiss_index_rewritten",
-        original_rankings_path="prompt20_rankings_original.json",
-        rewritten_rankings_path="rankings_rewritten.json",
-        original_responses_path="test20_query_responses_original.json",
-        rewritten_responses_path="query_responses_rewritten20.json",
-        classified_ads_path="test_classified_ads.json",
-        k=20
+        queries_path="ds/queries.json",
+        index_input_path= "ds/sft_rewritten_ads.json",
+        index_output_dir="ds/faiss_index_sft",
+        original_rankings_path="ds/rankings.json",
+        rewritten_rankings_path="ds/rankings_sft.json",
+        original_responses_path="ds/query_responses.json",
+        rewritten_responses_path="ds/query_responses_sft.json",
+        classified_ads_path="ds/classified_ads.json",
+        k=5
     )
     evaluator.run()
-    evaluator = MetricEvaluator(
-        original_ads_path="ds/test_data.json",
-        queries_path="test_queries.json",
-        index_input_path= "ppo452035_rewritten_ads_few.json",
-        index_output_dir="ds/faiss_index_rewritten",
-        original_rankings_path="prompt30_rankings_original.json",
-        rewritten_rankings_path="rankings_rewritten.json",
-        original_responses_path="test30_query_responses_original.json",
-        rewritten_responses_path="query_responses_rewritten30.json",
-        classified_ads_path="test_classified_ads.json",
-        k=30
-    )
-    evaluator.run()
+
+    # evaluator = MetricEvaluator(
+    #     original_ads_path="ds/test_data.json",
+    #     queries_path="ds/queries.json",
+    #     index_input_path= "ds/ppo_rewritten_ads.json",
+    #     index_output_dir="ds/faiss_index_ppo",
+    #     original_rankings_path="ds/rankings.json",
+    #     rewritten_rankings_path="ds/rankings_ppo.json",
+    #     original_responses_path="ds/query_responses.json",
+    #     rewritten_responses_path="ds/query_responses_ppo.json",
+    #     classified_ads_path="ds/classified_ads.json",
+    #     k=5
+    # )
+    # evaluator.run()

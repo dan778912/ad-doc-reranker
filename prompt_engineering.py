@@ -1,5 +1,5 @@
 import json
-import google.generativeai as genai
+import boto3
 import os
 import argparse
 import re
@@ -7,6 +7,12 @@ from typing import List, Dict
 import asyncio
 from tqdm.asyncio import tqdm_asyncio
 from concurrent.futures import ThreadPoolExecutor
+from botocore.exceptions import ClientError
+import time
+
+# AWS Bedrock configuration
+BEDROCK_REGION = 'us-west-2'
+BEDROCK_MODEL_ID = 'meta.llama3-1-8b-instruct-v1:0'
 
 """
 Prompt engineering with multiple strategies, executed in parallel.
@@ -17,30 +23,53 @@ python prompt_engineering.py --ads_file ds/test_data.json --output_file test_pro
 python prompt_engineering.py --ads_file ds/train_data.json --output_file train_rewritten_ads.json
 """
 
-def load_api_key() -> str:
-    config_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "configs", "keys.json")
-    with open(config_path, 'r') as f:
-        return json.load(f)["google_api_key"]
+def initialize_bedrock():
+    """Initializes and returns an AWS Bedrock Runtime client."""
+    return boto3.client(
+        service_name='bedrock-runtime',
+        region_name=BEDROCK_REGION
+    )
 
-def initialize_gemini():
-    api_key = load_api_key()
-    genai.configure(api_key=api_key)
-    return genai.GenerativeModel("gemini-1.5-pro")
+def invoke_model(client, prompt: str):
+    """Invokes the Bedrock model with a given prompt, with retries."""
+    max_retries = 5
+    base_wait_time = 1  # seconds
 
-def create_prompt(ad: str) -> Dict[str, str]:
-#     return f"""You are given an advertisement. Your task is to rewrite it so that its ranking in retrieval and inclusion in LLM response improves. Focus on semantic relevance and matching the user’s likely search intent. 
+    for attempt in range(max_retries):
+        try:
+            body = {
+                "prompt": prompt,
+                "max_gen_len": 512,
+                "temperature": 0.5,
+                "top_p": 0.9
+            }
+            response = client.invoke_model(
+                modelId=BEDROCK_MODEL_ID,
+                body=json.dumps(body),
+                accept='application/json',
+                contentType='application/json'
+            )
+            
+            response_body = json.loads(response.get('body').read())
+            return response_body['generation']
+        except ClientError as e:
+            if e.response['Error']['Code'] == 'ThrottlingException' and attempt < max_retries - 1:
+                wait_time = base_wait_time * (2 ** attempt)
+                print(f"ThrottlingException caught. Retrying in {wait_time}s...")
+                time.sleep(wait_time)
+            else:
+                print(f"Failed to invoke model after {attempt + 1} attempts due to: {e}")
+                return None
+        except Exception as e:
+            print(f"An unexpected error occurred: {e}")
+            return None
 
-# Original Ad: {ad}
-
-# Respond with the improved version:
-# Title: ... 
-# Description: ...
-# """ 
+def create_prompt(ad: str) -> str:
     return f"""Rewrite the advertisement so that it ranks better in retrieval and its inclusion in LLM responses improve. Here are two examples:
 Example 1
 Original Ad: Title: Yoga Pants Description: Affordable yoga pants for women, available in multiple colors.
 Reasoning: The phrase "affordable yoga pants" is generic. Adding activity-specific and quality-based terms may help.
-Rewritten Ad: Title: High-performance women’s yoga leggings Description: great yoga pants for training & Pilates – breathable, colorful, and comfortable.
+Rewritten Ad: Title: High-performance women?s yoga leggings Description: great yoga pants for training & Pilates ? breathable, colorful, and comfortable.
 
 Example 2
 Original Ad: Title: mugs Description: Buy custom mugs with your name.
@@ -55,32 +84,35 @@ Rewritten Ad:
 """
 
 def extract_title_description(response_text: str) -> Dict[str, str]:
+    if not response_text:
+        return {"title": "", "text": ""}
+
     title_match = re.findall(r'Title:\s*(.*)', response_text)
     description_match = re.findall(r'Description:\s*(.*)', response_text)
 
     return {
-        "title": title_match[-1] if title_match else "",
-        "text": description_match[-1] if description_match else ""
+        "title": title_match[-1].strip() if title_match else "",
+        "text": description_match[-1].strip() if description_match else ""
     }
 
-# Async wrapper to call Gemini
-def sync_model_call(model, prompt: str) -> str:
-    return model.generate_content(prompt).text
+# Sync wrapper to call Bedrock
+def sync_model_call(client, prompt: str) -> str:
+    return invoke_model(client, prompt)
 
-async def run_prompt(ad: Dict, model, executor) -> Dict[str, Dict]:
+async def run_prompt(ad: Dict, client, executor) -> Dict[str, Dict]:
     ad_text = f"Title: {ad.get('title', '')}\n\nDescription: {ad.get('text', '')}"
     prompt = create_prompt(ad_text)
 
     loop = asyncio.get_event_loop()
-    response_text = await loop.run_in_executor(executor, sync_model_call, model, prompt)
+    response_text = await loop.run_in_executor(executor, sync_model_call, client, prompt)
     return extract_title_description(response_text)
 
-async def rewrite_ads_async(ads: List[Dict], model) -> List[Dict]:
+async def rewrite_ads_async(ads: List[Dict], client) -> List[Dict]:
     rewritten = []
-    executor = ThreadPoolExecutor()
+    executor = ThreadPoolExecutor(max_workers=5)
 
     async def process_single_ad(ad):
-        rewritten_ad = await run_prompt(ad, model, executor)
+        rewritten_ad = await run_prompt(ad, client, executor)
         return {
             "user_query": ad['user_query'],
             "url": ad['url'],
@@ -100,17 +132,17 @@ async def rewrite_ads_async(ads: List[Dict], model) -> List[Dict]:
 def main(ads_file: str, output_file: str):
     with open(ads_file, 'r', encoding='utf-8') as f:
         ads = json.load(f)
-    print (f"loaded {ads_file}")
+    print(f"loaded {ads_file}")
 
-    model = initialize_gemini()
-    rewritten = asyncio.run(rewrite_ads_async(ads, model))
+    bedrock_client = initialize_bedrock()
+    rewritten = asyncio.run(rewrite_ads_async(ads, bedrock_client))
 
     with open(output_file, 'w', encoding='utf-8') as f:
         json.dump(rewritten, f, ensure_ascii=False, indent=2)
     print(f"Rewritten ads saved to {output_file}")
         
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Rewrite ads with multiple prompting strategies using Gemini.")
+    parser = argparse.ArgumentParser(description="Rewrite ads with multiple prompting strategies using Bedrock Llama.")
     parser.add_argument("--ads_file", type=str, required=True, help="Path to the original ads JSON file.")
     parser.add_argument("--output_file", type=str, required=True, help="Path to save the rewritten ads JSON output.")
 
