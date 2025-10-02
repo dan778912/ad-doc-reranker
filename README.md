@@ -33,13 +33,9 @@ conda activate ad_doc_ranker
 ```
 
 3. **Set up your API keys:**
-    
-Create a file at configs/keys.json with the following content:
 
-```json
-{
-    "google_api_key": "YOUR_GEMINI_API_KEY"
-}
+```bash
+aws configure
 ```
 
 ## Usage
@@ -55,19 +51,22 @@ python data_processing/convert_microsoft_ads.py --input_dir /path/to/commercial_
 # Sample ads for testing (optional)
 python data_processing/sample_microsoft_ads.py --input_file commercial_ads.json --output_file sampled_ads.json --sample_size 200
 
+#Split Train/Test Data, default 10000 train, 1000 test
+python data_processing/split_train_test.py
+
 # Build FAISS index for retrieval
-python data_processing/build_index.py --input_path sampled_ads.json --output_dir faiss_index_original
+python data_processing/build_index.py --input_path test_data.json --output_dir faiss_index_original
 ```
 
 Then, the domain and subdomain for each ad is generated and queries for each domain-subdomain pair is generated. 
 ```bash
-python queries.py --input_file sampled_ads.json --output_file queries.json --classified_output_file classified_ads.json --num_queries 10
+python queries.py --input_file test_ads.json --output_file queries.json --classified_output_file classified_ads.json --num_queries 10
 ```
 
 For each query, retrieve the top k relevant ads from the sampled dataset and generate LLM responses to the query using the ads. 
 ```
 # ranks the ads (json file of queries)
-python rank_documents.py --query_file queries_200.json --index_dir ./ds/faiss_index/ --output_file rankings.json --top_k 10
+python rank_documents.py
 
 # generates responses to the query (json file of queries with k retrieved ads and LLM response)
 python rag.py # will need to go into the code to change all the parameters of the function
@@ -80,14 +79,14 @@ This repository supports two different approaches for rewriting advertisements t
 #### 1. Prompt Engineering Baseline
 ```bash
 # using the testing data
-python prompt_engineering.py --ads_file test_sampled_ads.json --output_file prompt_rewritten_ads.json
+python prompt_engineering.py --ads_file test_data.json --output_file prompt_rewritten_ads.json
 ```
 
 #### 2. Supervised Fine-Tuned (SFT) Model
 ```bash
 # generating synthetic ground truths
 python prompt_engineering.py \
-  --ads_file train_sampled_ads.json \
+  --ads_file train_data.json \
   --output_file train_rewritten_ads.json
 
 # training the model
@@ -99,7 +98,7 @@ python sft.py \
   --epochs 1
 
 # testing the model
-python using_sft_model.py --ads_file test_sampled_ads.json --output_file sft_rewritten_ads.json
+python using_sft_model.py --ads_file test_data.json --output_file sft_rewritten_ads.json
 ```
 
 **Note**: For PPO-based ad rewriting, refer to the separate PPO LoRA repository linked above. 
@@ -109,7 +108,7 @@ python using_sft_model.py --ads_file test_sampled_ads.json --output_file sft_rew
 Evaluate the performance improvements using two key metrics:
 
 ```bash
-# Run comprehensive metric evaluation
+# Run comprehensive metric evaluation, uncomment in main for different tests
 python metric_calculations.py
 ```
 
@@ -117,28 +116,17 @@ The evaluation measures:
 - **Inclusion Accuracy Improvement**: How often rewritten ads are included in LLM responses (higher is better, range: -100 to +100)
 - **ΔMRR@K**: Change in Mean Reciprocal Rank for retrieval (higher is better, range: -1 to +1)
 
-#### Individual Metric Components
-
-You can also run individual components:
-
-```bash
-# Rank documents for retrieval evaluation
-python rank_documents.py
-
-# Generate RAG responses for inclusion evaluation
-python rag.py --query_file queries.json --index_dir faiss_index --output_file responses.json
-```
 
 ### Training Your Own Models
 
 #### Create Training Data for PPO
 ```bash
-python create_ppo_data.py --ads_file sampled_ads.json --output_file ppo_training_data.json
+python create_ppo_data.py --ads_file train_data.json --output_file ppo_training_data.json
 ```
 
 #### Create Reward Model Data
 ```bash
-python create_reward_data.py --ads_file sampled_ads.json --output_file reward_training_data.json
+python create_reward_data.py --ads_file train_data.json --output_file reward_training_data.json
 ```
 
 ## Configuration
@@ -149,9 +137,9 @@ By default, the system uses `sentence-transformers/all-MiniLM-L6-v2` for documen
 - `retriever.py` (for search)
 
 ### LLM Settings
-- **RAG Interface**: Uses Google's Gemini 1.5 Flash by default (configurable in `rag.py`)
-- **Ad Rewriting**: Uses LLaMA-3-8B-Instruct variants (SFT/PPO models)
-- **Prompt Engineering**: Uses Google Gemini (configurable in `prompt_engineering.py`)
+- **RAG Interface**: Uses LLaMA-3.1-8B-Instruct variants by default (configurable in `rag.py`)
+- **Ad Rewriting**: Uses LLaMA-3.1-8B-Instruct variants (SFT/PPO models)
+- **Prompt Engineering**: Uses LLaMA-3.1-8B-Instruct variants (configurable in `prompt_engineering.py`)
 
 ### Model Paths
 Update model paths in the respective scripts:
