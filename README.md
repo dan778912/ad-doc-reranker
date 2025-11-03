@@ -54,8 +54,8 @@ python data_processing/sample_microsoft_ads.py --input_file commercial_ads.json 
 #Split Train/Test Data, default 10000 train, 1000 test
 python data_processing/split_train_test.py
 
-# Build FAISS index for retrieval
-python data_processing/build_index.py --input_path test_data.json --output_dir faiss_index_original
+# Build FAISS index for retrieval edit in file
+python data_processing/build_index.py
 ```
 
 Then, the domain and subdomain for each ad is generated and queries for each domain-subdomain pair is generated. 
